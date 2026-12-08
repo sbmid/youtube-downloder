@@ -16,7 +16,7 @@ A lightweight REST API to **search YouTube Music** and **download YouTube / YouT
 
 ## <img src="https://api.iconify.design/lucide/sparkles.svg?color=%2364748b" width="20" height="20" align="absmiddle" /> Features
 - **YouTube Music Search**: Search tracks, artists, albums, duration, thumbnails, and direct `music.youtube.com` links without a Google API key.
-- **MP3 & MP4 Downloader**: Multi-provider pure JS + HTTPS JSON API (`innertube`, `y2mate`) with automatic fallback (`?provider=auto|innertube|y2mate`).
+- **MP3 & MP4 Downloader**: Multi-provider pure JS + HTTPS JSON API (`innertube`, `ytmp3`, `y2mate`) with automatic fallback (`?provider=auto|innertube|ytmp3|y2mate`).
 - **Serverless Ready**: Zero external binaries (`yt-dlp` / `ffmpeg` not required), configured for Vercel (`vercel.json`).
 
 ---
@@ -69,7 +69,7 @@ GET /api/play?q=<QUERY>&format=mp3&provider=auto
 | --- | --- | --- | --- |
 | `q` | Yes | - | Song title / artist query |
 | `format` | No | `mp3` | Output format: `mp3` or `mp4` |
-| `provider` | No | `auto` | Provider: `auto`, `innertube`, `y2mate` |
+| `provider` | No | `auto` | Provider: `auto`, `innertube`, `ytmp3`, `y2mate` |
 
 ### 5. Download Audio / Video
 ```http
@@ -80,7 +80,7 @@ GET /api/youtube?url=<YOUTUBE_URL_OR_ID>&format=mp3&provider=auto
 | --- | --- | --- | --- |
 | `url` | Yes | - | YouTube / YouTube Music URL or 11-char Video ID |
 | `format` | No | `mp3` | Output format: `mp3` or `mp4` |
-| `provider` | No | `auto` | Provider: `auto`, `innertube`, `y2mate` |
+| `provider` | No | `auto` | Provider: `auto`, `innertube`, `ytmp3`, `y2mate` |
 
 ---
 

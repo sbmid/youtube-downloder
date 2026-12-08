@@ -18,6 +18,7 @@ const app = express();
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const TIMEOUT = 20000;
 const Y2MATE_API_KEY = 'y2mate_fd4ae1a185f4fa8596382393c91f9025ff1acf3e476dcfaaad25ff507a1caa95';
+const YTMP3_API_KEY = 'ytmp3_c2c76d8516475c6c9ed17444e743b4bd456ed7bb54bb9404148a08fb74e8cc9f';
 
 app.use(cors());
 app.use(express.json());
@@ -49,12 +50,77 @@ const extractVideoId = (input) => {
     }
 };
 
+async function runCloudConverter({ name, baseUrl, apiKey, origin, videoId, format }) {
+    const headers = { 'Origin': origin, 'Referer': `${origin}/`, 'User-Agent': UA };
+    const ts = () => Date.now();
+
+    const auth = await axios.get(`${baseUrl}/api/v1/auth`, {
+        params: { api_key: apiKey, _: ts() },
+        headers,
+        timeout: TIMEOUT
+    });
+    if (!auth.data?.key) throw new Error(`${name} auth failed`);
+
+    const init = await axios.get(`${baseUrl}/api/v1/init`, {
+        params: { _: ts() },
+        headers: { ...headers, Authorization: `Bearer ${auth.data.key}` },
+        timeout: TIMEOUT
+    });
+    if (!init.data?.convertURL) throw new Error(`${name} init failed`);
+
+    let conv = await axios.get(`${init.data.convertURL}&v=${videoId}&f=${format}&_=${ts()}`, {
+        headers,
+        timeout: TIMEOUT
+    });
+    if (conv.data?.redirect === 1 && conv.data?.redirectURL) {
+        conv = await axios.get(conv.data.redirectURL, { headers, timeout: TIMEOUT });
+    }
+
+    const c = conv.data;
+    if (c?.error && c.error !== 0) throw new Error(`${name} convert error (${c.error})`);
+    if (!c?.downloadURL) throw new Error(`${name} returned no downloadURL`);
+
+    if (c.progressURL) {
+        for (let i = 0; i < 6; i++) {
+            const prog = await axios.get(c.progressURL, { headers, timeout: TIMEOUT }).catch(() => null);
+            if (prog?.data?.progress >= 3 || prog?.data?.error > 0) break;
+            await sleep(1500);
+        }
+    }
+
+    return {
+        status: 'success',
+        provider: name,
+        videoInfo: {
+            id: videoId,
+            title: c.title || null,
+            thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            url: `https://music.youtube.com/watch?v=${videoId}`
+        },
+        download: {
+            format,
+            url: c.downloadURL
+        }
+    };
+}
+
 const PROVIDERS = {
     async innertube(videoId, format = 'mp3') {
         const yt = await getYtClient();
-        const info = await yt.getBasicInfo(videoId, 'IOS');
-        const sd = info.streaming_data;
-        if (!sd) throw new Error('YouTube IOS client returned no streaming_data');
+        let info = null;
+        for (const client of ['IOS', 'ANDROID_VR']) {
+            try {
+                const candidate = await yt.getBasicInfo(videoId, client);
+                if (candidate?.streaming_data) {
+                    info = candidate;
+                    break;
+                }
+            } catch {
+                // try next Innertube client
+            }
+        }
+        const sd = info?.streaming_data;
+        if (!sd) throw new Error('YouTube Innertube returned no streaming_data');
 
         let chosen = null;
         if (format === 'mp3') {
@@ -70,7 +136,7 @@ const PROVIDERS = {
         }
 
         const directUrl = chosen?.url || (format === 'mp4' ? sd.hls_manifest_url : null);
-        if (!directUrl) throw new Error(`No direct ${format} stream found via Innertube IOS`);
+        if (!directUrl) throw new Error(`No direct ${format} stream found via Innertube`);
 
         return {
             status: 'success',
@@ -89,59 +155,26 @@ const PROVIDERS = {
         };
     },
 
-    async y2mate(videoId, format = 'mp3') {
-        const headers = { 'Origin': 'https://y2mate.gs', 'Referer': 'https://y2mate.gs/', 'User-Agent': UA };
-        const ts = () => Date.now();
-
-        const auth = await axios.get('https://eta.etacloud.org/api/v1/auth', {
-            params: { api_key: Y2MATE_API_KEY, _: ts() },
-            headers,
-            timeout: TIMEOUT
+    ytmp3(videoId, format = 'mp3') {
+        return runCloudConverter({
+            name: 'ytmp3',
+            baseUrl: 'https://gamma.gammacloud.net',
+            apiKey: YTMP3_API_KEY,
+            origin: 'https://ytmp3.gl',
+            videoId,
+            format
         });
-        if (!auth.data?.key) throw new Error('Y2Mate auth failed');
+    },
 
-        const init = await axios.get('https://eta.etacloud.org/api/v1/init', {
-            params: { _: ts() },
-            headers: { ...headers, Authorization: `Bearer ${auth.data.key}` },
-            timeout: TIMEOUT
+    y2mate(videoId, format = 'mp3') {
+        return runCloudConverter({
+            name: 'y2mate',
+            baseUrl: 'https://eta.etacloud.org',
+            apiKey: Y2MATE_API_KEY,
+            origin: 'https://y2mate.gs',
+            videoId,
+            format
         });
-        if (!init.data?.convertURL) throw new Error('Y2Mate init failed');
-
-        let conv = await axios.get(`${init.data.convertURL}&v=${videoId}&f=${format}&_=${ts()}`, {
-            headers,
-            timeout: TIMEOUT
-        });
-        if (conv.data?.redirect === 1 && conv.data?.redirectURL) {
-            conv = await axios.get(conv.data.redirectURL, { headers, timeout: TIMEOUT });
-        }
-
-        const c = conv.data;
-        if (c?.error && c.error !== 0) throw new Error(`Y2Mate convert error (${c.error})`);
-        if (!c?.downloadURL) throw new Error('Y2Mate returned no downloadURL');
-
-        // Poll progressURL briefly so the downloadURL is ready to stream immediately
-        if (c.progressURL) {
-            for (let i = 0; i < 6; i++) {
-                const prog = await axios.get(c.progressURL, { headers, timeout: TIMEOUT }).catch(() => null);
-                if (prog?.data?.progress >= 3 || prog?.data?.error > 0) break;
-                await sleep(1500);
-            }
-        }
-
-        return {
-            status: 'success',
-            provider: 'y2mate',
-            videoInfo: {
-                id: videoId,
-                title: c.title || null,
-                thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-                url: `https://music.youtube.com/watch?v=${videoId}`
-            },
-            download: {
-                format,
-                url: c.downloadURL
-            }
-        };
     }
 };
 
