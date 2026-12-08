@@ -1,0 +1,19 @@
+{
+  "name": "yt-music-downloader-api",
+  "version": "1.0.0",
+  "description": "YouTube & YouTube Music Search + Multi-Provider Downloader REST API, ready for Vercel",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "keywords": ["youtube", "youtube-music", "downloader", "search", "api", "vercel"],
+  "author": "Azrial Galih Prasetyo",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.14.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "youtubei.js": "^13.4.0"
+  }
+}
