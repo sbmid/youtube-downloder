@@ -50,6 +50,45 @@ const extractVideoId = (input) => {
 };
 
 const PROVIDERS = {
+    async innertube(videoId, format = 'mp3') {
+        const yt = await getYtClient();
+        const info = await yt.getBasicInfo(videoId, 'IOS');
+        const sd = info.streaming_data;
+        if (!sd) throw new Error('YouTube IOS client returned no streaming_data');
+
+        let chosen = null;
+        if (format === 'mp3') {
+            const audios = (sd.adaptive_formats || [])
+                .filter((f) => f.mime_type?.includes('audio') && f.url)
+                .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+            chosen = audios[0] || null;
+        } else {
+            const videos = (sd.formats || []).filter((f) => f.url)
+                .concat((sd.adaptive_formats || []).filter((f) => f.mime_type?.includes('video/mp4') && f.url))
+                .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+            chosen = videos[0] || null;
+        }
+
+        const directUrl = chosen?.url || (format === 'mp4' ? sd.hls_manifest_url : null);
+        if (!directUrl) throw new Error(`No direct ${format} stream found via Innertube IOS`);
+
+        return {
+            status: 'success',
+            provider: 'innertube',
+            videoInfo: {
+                id: videoId,
+                title: info.basic_info?.title || null,
+                thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+                url: `https://music.youtube.com/watch?v=${videoId}`
+            },
+            download: {
+                format,
+                mimeType: chosen?.mime_type || null,
+                url: directUrl
+            }
+        };
+    },
+
     async y2mate(videoId, format = 'mp3') {
         const headers = { 'Origin': 'https://y2mate.gs', 'Referer': 'https://y2mate.gs/', 'User-Agent': UA };
         const ts = () => Date.now();
